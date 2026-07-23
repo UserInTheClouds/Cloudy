@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import { ClerkProvider } from '@clerk/clerk-react'
+import { dark } from '@clerk/themes'
 import store from './store'
 import App from './App.jsx'
 
@@ -13,7 +14,7 @@ if (!PUBLISHABLE_KEY) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
+    <ClerkProvider appearance={{ baseTheme: dark }} publishableKey={PUBLISHABLE_KEY}>
       <Provider store={store}>
         <App />
       </Provider>

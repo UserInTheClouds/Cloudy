@@ -1,6 +1,8 @@
 import json
 import urllib.request
+# pyrefly: ignore [missing-import]
 from fastapi import Depends, HTTPException
+# pyrefly: ignore [missing-import]
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 from app.config import CLERK_ISSUER
@@ -11,7 +13,6 @@ def get_clerk_jwks():
     if not CLERK_ISSUER:
         raise HTTPException(status_code=500, detail="CLERK_ISSUER not configured on backend")
     
-    # Ensure no trailing slash
     issuer_url = CLERK_ISSUER.rstrip("/")
     jwks_url = f"{issuer_url}/.well-known/jwks.json"
     
