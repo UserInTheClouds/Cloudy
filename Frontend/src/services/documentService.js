@@ -1,6 +1,14 @@
 const API_BASE_URL = 'http://127.0.0.1:8000';
 
 export const documentAPI = {
+  getGenerations: async (token) => {
+    const res = await fetch(`${API_BASE_URL}/history/generations`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('Failed to fetch generations');
+    return await res.json();
+  },
+
   fetchDocuments: async (token) => {
     const res = await fetch(`${API_BASE_URL}/documents`, {
       headers: { Authorization: `Bearer ${token}` }

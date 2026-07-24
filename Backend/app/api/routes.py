@@ -12,6 +12,10 @@ from app.api.dependencies import get_current_user
 from app.database.vector_store import vector_store
 # pyrefly: ignore [missing-import]
 from sqlalchemy import text
+from app.database.session import get_db
+# pyrefly: ignore [missing-import]
+from sqlalchemy.orm import Session
+from app.database import models
 
 router = APIRouter()
 
@@ -47,14 +51,14 @@ async def upload_document(file: UploadFile = File(...), user_id: str = Depends(g
 @router.post("/chat")
 async def ask_question(request: ChatRequest, user_id: str = Depends(get_current_user)):
     try:
-        return generate_chat_response(request.query, request.history, request.filter_filenames)
+        return generate_chat_response(request, user_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/chat/stream")
 async def stream_chat(request: ChatRequest, user_id: str = Depends(get_current_user)):
     return StreamingResponse(
-        stream_chat_response(request.query, request.history, request.filter_filenames),
+        stream_chat_response(request, user_id),
         media_type="text/event-stream"
     )
 
@@ -86,21 +90,39 @@ async def delete_document(filename: str, user_id: str = Depends(get_current_user
 @router.post("/summarize")
 async def summarize_document(request: SummarizeRequest, user_id: str = Depends(get_current_user)):
     try:
-        return generate_summary(request.filename)
+        return generate_summary(request.filename, user_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/generate")
 async def generate_document(request: GenerateRequest, user_id: str = Depends(get_current_user)):
     try:
-        return generate_document_from_references(request.prompt, request.reference_filenames)
+        return generate_document_from_references(request.prompt, request.reference_filenames, user_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/search")
 async def search_document_clauses(request: SearchRequest, user_id: str = Depends(get_current_user)):
     try:
-        results = search_clauses(request.query)
+        results = search_clauses(request.query, user_id)
         return {"results": results}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/history/chats")
+async def get_chats(user_id: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    chats = db.query(models.Conversation).filter(models.Conversation.user_id == user_id).order_by(models.Conversation.created_at.desc()).all()
+    return {"chats": [{"id": c.id, "title": c.title, "created_at": c.created_at} for c in chats]}
+
+@router.get("/history/chats/{conversation_id}")
+async def get_chat_messages(conversation_id: str, user_id: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    conv = db.query(models.Conversation).filter(models.Conversation.id == conversation_id, models.Conversation.user_id == user_id).first()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"id": conv.id, "title": conv.title, "messages": [{"role": m.role, "content": m.content, "created_at": m.created_at} for m in conv.messages]}
+
+@router.get("/history/generations")
+async def get_generations(user_id: str = Depends(get_current_user), db: Session = Depends(get_db)):
+    gens = db.query(models.GenerationHistory).filter(models.GenerationHistory.user_id == user_id).order_by(models.GenerationHistory.created_at.desc()).all()
+    return {"generations": [{"id": g.id, "type": g.generation_type, "input": g.input_context, "result": g.result_content, "created_at": g.created_at} for g in gens]}
+

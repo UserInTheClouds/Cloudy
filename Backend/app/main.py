@@ -4,11 +4,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import router as api_router
 from app.config import FRONTEND_URL
+from app.database.session import Base, engine
+from app.database import models
 # pyrefly: ignore [missing-import]
 import uvicorn
 import os
 # pyrefly: ignore [missing-import]
 from clerk_backend_api import Clerk
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Cloudy")
 

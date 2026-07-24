@@ -10,3 +10,4 @@ class ChatRequest(BaseModel):
     query: str
     history: Optional[List[ChatMessage]] = None
     filter_filenames: Optional[List[str]] = None
+    conversation_id: Optional[str] = None

@@ -3,6 +3,8 @@ from langchain_core.prompts import PromptTemplate
 # pyrefly: ignore [missing-import]
 from langchain_core.documents import Document
 from app.database.vector_store import vector_store, llm
+from app.database.session import SessionLocal
+from app.database.models import GenerationHistory
 
 def _get_chunks_by_filename(filename: str) -> list:
     """Retrieve all stored chunks for a specific document by filtering on metadata."""
@@ -25,7 +27,7 @@ def _get_chunks_by_filename(filename: str) -> list:
             time.sleep(2 ** attempt)
     return docs
 
-def generate_summary(filename: str) -> dict:
+def generate_summary(filename: str, user_id: str) -> dict:
     docs = _get_chunks_by_filename(filename)
     if not docs:
         return {"summary": "Document not found or has no content.", "sources_used": []}
@@ -65,9 +67,24 @@ def generate_summary(filename: str) -> dict:
     if isinstance(answer_text, list):
         answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
 
-    return {"summary": str(answer_text), "sources_used": sources_used}
+    summary_str = str(answer_text)
+    
+    db = SessionLocal()
+    try:
+        gen = GenerationHistory(
+            user_id=user_id,
+            generation_type="Summary",
+            input_context=filename,
+            result_content=summary_str
+        )
+        db.add(gen)
+        db.commit()
+    finally:
+        db.close()
 
-def generate_document_from_references(prompt: str, reference_filenames: list) -> dict:
+    return {"summary": summary_str, "sources_used": sources_used}
+
+def generate_document_from_references(prompt: str, reference_filenames: list, user_id: str) -> dict:
     all_context = []
     sources_used = []
 
@@ -129,9 +146,24 @@ def generate_document_from_references(prompt: str, reference_filenames: list) ->
     if isinstance(answer_text, list):
         answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
 
-    return {"generated_document": str(answer_text), "sources_used": sources_used}
+    gen_str = str(answer_text)
 
-def search_clauses(query: str) -> list:
+    db = SessionLocal()
+    try:
+        gen = GenerationHistory(
+            user_id=user_id,
+            generation_type="Generation",
+            input_context=prompt,
+            result_content=gen_str
+        )
+        db.add(gen)
+        db.commit()
+    finally:
+        db.close()
+
+    return {"generated_document": gen_str, "sources_used": sources_used}
+
+def search_clauses(query: str, user_id: str) -> list:
     import time
     docs_and_scores = []
     for attempt in range(3):
@@ -152,6 +184,20 @@ def search_clauses(query: str) -> list:
             "text": doc.page_content,
             "relevance_score": round(max(0.0, min(1.0, score)), 4)
         })
+
+    db = SessionLocal()
+    try:
+        import json
+        gen = GenerationHistory(
+            user_id=user_id,
+            generation_type="Search",
+            input_context=query,
+            result_content=json.dumps(results)
+        )
+        db.add(gen)
+        db.commit()
+    finally:
+        db.close()
 
     return results
 

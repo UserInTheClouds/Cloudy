@@ -1,5 +1,8 @@
 from typing import Dict, Any, List, Optional
 from app.database.vector_store import vector_store, llm
+from app.models.chat import ChatMessage, ChatRequest
+from app.database.session import SessionLocal
+from app.database.models import Conversation, Message
 from app.models.chat import ChatMessage
 
 def _format_history(history: Optional[List[ChatMessage]]) -> str:
@@ -12,7 +15,27 @@ def _format_history(history: Optional[List[ChatMessage]]) -> str:
         lines.append(f"{speaker}: {message.content}")
     return "\n".join(lines)
 
-def generate_chat_response(query: str, history: Optional[List[ChatMessage]] = None, filter_filenames: Optional[List[str]] = None) -> Dict[str, Any]:
+def generate_chat_response(request: ChatRequest, user_id: str) -> Dict[str, Any]:
+    query = request.query
+    history = request.history
+    filter_filenames = request.filter_filenames
+
+    db = SessionLocal()
+    try:
+        conv = None
+        if request.conversation_id:
+            conv = db.query(Conversation).filter(Conversation.id == request.conversation_id, Conversation.user_id == user_id).first()
+        if not conv:
+            conv = Conversation(user_id=user_id, title=query[:50] + ("..." if len(query) > 50 else ""))
+            db.add(conv)
+            db.commit()
+            db.refresh(conv)
+
+        user_msg = Message(conversation_id=conv.id, role="user", content=query)
+        db.add(user_msg)
+        db.commit()
+    finally:
+        db.close()
 
     search_kwargs = {"k": 4}
     if filter_filenames:
@@ -76,14 +99,49 @@ def generate_chat_response(query: str, history: Optional[List[ChatMessage]] = No
     if isinstance(answer_text, list):
         answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
     
+    db = SessionLocal()
+    try:
+        ai_msg = Message(conversation_id=conv.id, role="assistant", content=str(answer_text))
+        db.add(ai_msg)
+        db.commit()
+    finally:
+        db.close()
+
     return {
         "answer": str(answer_text),
-        "sources_used": [doc.metadata for doc in retrieved_docs]
+        "sources_used": [doc.metadata for doc in retrieved_docs],
+        "conversation_id": conv.id
     }
 
-async def stream_chat_response(query: str, history: Optional[List[ChatMessage]] = None, filter_filenames: Optional[List[str]] = None):
+async def stream_chat_response(request: ChatRequest, user_id: str):
     """SSE generator — yields sources, then LLM tokens, then done signal."""
     import json
+    import asyncio
+    
+    query = request.query
+    history = request.history
+    filter_filenames = request.filter_filenames
+
+    db = SessionLocal()
+    conv_id = None
+    try:
+        conv = None
+        if request.conversation_id:
+            conv = db.query(Conversation).filter(Conversation.id == request.conversation_id, Conversation.user_id == user_id).first()
+        if not conv:
+            conv = Conversation(user_id=user_id, title=query[:50] + ("..." if len(query) > 50 else ""))
+            db.add(conv)
+            db.commit()
+            db.refresh(conv)
+
+        conv_id = conv.id
+        user_msg = Message(conversation_id=conv.id, role="user", content=query)
+        db.add(user_msg)
+        db.commit()
+    finally:
+        db.close()
+
+    yield f"data: {json.dumps({'type': 'conversation_id', 'data': conv_id})}\n\n"
 
     search_kwargs = {"k": 4}
     if filter_filenames:
@@ -138,6 +196,7 @@ async def stream_chat_response(query: str, history: Optional[List[ChatMessage]] 
     sources = [doc.metadata for doc in retrieved_docs]
     yield f"data: {json.dumps({'type': 'sources', 'data': sources})}\n\n"
 
+    full_answer = ""
     for attempt in range(3):
         try:
             async for chunk in llm.astream(prompt):
@@ -146,14 +205,25 @@ async def stream_chat_response(query: str, history: Optional[List[ChatMessage]] 
                     if isinstance(text, list):
                         text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)
                     if text:
+                        full_answer += str(text)
                         yield f"data: {json.dumps({'type': 'token', 'data': str(text)})}\n\n"
             break  
         except Exception as e:
             if attempt == 2:
                 print(f"Model error in stream: {str(e)}")
+                # Gracefully close the stream without injecting system messages into the user's chat
                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
                 return
             else:
                 await asyncio.sleep(2 ** attempt)
+
+    if full_answer:
+        db = SessionLocal()
+        try:
+            ai_msg = Message(conversation_id=conv_id, role="assistant", content=full_answer)
+            db.add(ai_msg)
+            db.commit()
+        finally:
+            db.close()
 
     yield f"data: {json.dumps({'type': 'done'})}\n\n"

@@ -23,6 +23,7 @@ function App() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Dashboard />} />
             <Route path="chat" element={<Chat />} />
+            <Route path="chat/:conversationId" element={<Chat />} />
             <Route path="generate" element={<GenerateDoc />} />
             <Route path="search" element={<SearchClauses />} />
           </Route>
