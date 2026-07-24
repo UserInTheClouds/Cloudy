@@ -1,13 +1,70 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAuth, useUser } from '@clerk/clerk-react';
-import { Send, Bot, User, Loader2, Info } from 'lucide-react';
+import { useAuth } from '@clerk/clerk-react';
+import { Send, Bot, User, BookOpen, Copy, Check } from 'lucide-react';
+import { chatAPI } from '../services/chatService';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+const INITIAL_MESSAGE = {
+  role: 'ai',
+  content: "Hello! I'm Cloudy, your AI Document Assistant. Ask me anything about your uploaded documents!",
+  isSystem: true
+};
+
+const CopyButton = ({ text }) => {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button onClick={handleCopy} className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-md hover:bg-white/10 text-zinc-500 hover:text-zinc-300" title="Copy">
+      {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
+    </button>
+  );
+};
+
+const MarkdownContent = ({ content }) => (
+  <ReactMarkdown
+    remarkPlugins={[remarkGfm]}
+    components={{
+      p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
+      h1: ({ children }) => <h1 className="text-xl font-bold text-white mb-3 mt-4 first:mt-0">{children}</h1>,
+      h2: ({ children }) => <h2 className="text-lg font-bold text-white mb-2 mt-3 first:mt-0">{children}</h2>,
+      h3: ({ children }) => <h3 className="text-base font-semibold text-white mb-2 mt-3 first:mt-0">{children}</h3>,
+      strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+      em: ({ children }) => <em className="italic text-zinc-300">{children}</em>,
+      ul: ({ children }) => <ul className="list-disc list-inside mb-3 space-y-1 ml-1">{children}</ul>,
+      ol: ({ children }) => <ol className="list-decimal list-inside mb-3 space-y-1 ml-1">{children}</ol>,
+      li: ({ children }) => <li className="text-gray-300 leading-relaxed">{children}</li>,
+      code: ({ inline, className, children }) => {
+        if (inline) {
+          return <code className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-sm text-indigo-300 font-mono">{children}</code>;
+        }
+        return (
+          <pre className="bg-zinc-900 border border-zinc-800 rounded-lg p-4 overflow-x-auto mb-3">
+            <code className="text-sm font-mono text-zinc-300">{children}</code>
+          </pre>
+        );
+      },
+      blockquote: ({ children }) => <blockquote className="border-l-2 border-indigo-500/50 pl-4 my-3 text-zinc-400 italic">{children}</blockquote>,
+      table: ({ children }) => <div className="overflow-x-auto mb-3"><table className="min-w-full border border-zinc-800 rounded-lg text-sm">{children}</table></div>,
+      thead: ({ children }) => <thead className="bg-zinc-900">{children}</thead>,
+      th: ({ children }) => <th className="px-3 py-2 text-left font-semibold text-zinc-300 border-b border-zinc-800">{children}</th>,
+      td: ({ children }) => <td className="px-3 py-2 text-zinc-400 border-b border-zinc-800/50">{children}</td>,
+      a: ({ href, children }) => <a href={href} className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2" target="_blank" rel="noopener noreferrer">{children}</a>,
+      hr: () => <hr className="border-zinc-800 my-4" />,
+    }}
+  >
+    {content}
+  </ReactMarkdown>
+);
 
 const Chat = () => {
   const { getToken } = useAuth();
-  const { user } = useUser();
-  const [messages, setMessages] = useState([
-    { role: 'ai', content: "Hello! I'm Cloudy, your AI Document Assistant. Ask me anything about your uploaded documents!" }
-  ]);
+  
+  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
@@ -31,24 +88,23 @@ const Chat = () => {
 
     try {
       const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ query: userMessage })
-      });
+      
+      const history = messages
+        .filter(m => !m.isSystem)
+        .map(m => ({
+          role: m.role,
+          content: m.content
+        }));
 
-      if (!res.ok) throw new Error('Failed to fetch response');
-      const data = await res.json();
-
+      const data = await chatAPI.sendMessage(token, userMessage, history);
+      
       setMessages(prev => [...prev, {
         role: 'ai',
         content: data.answer,
-        sources: data.sources_used
+        citations: data.sources || data.sources_used || []
       }]);
     } catch (err) {
+      console.error(err);
       setMessages(prev => [...prev, {
         role: 'ai',
         content: "Sorry, I encountered an error while searching the documents. Please try again."
@@ -65,11 +121,11 @@ const Chat = () => {
         <p className="text-gray-400 mt-2 text-lg">Chat naturally with your entire document library.</p>
       </header>
 
-      <div className="glass-panel rounded-lg flex-1 p-4 md:p-6 flex flex-col overflow-hidden">
+      <div className="glass-panel rounded-lg flex-1 p-4 md:p-6 flex flex-col overflow-hidden mt-6">
 
         <div className="flex-1 overflow-y-auto custom-scrollbar mb-6 pr-2 space-y-6">
           {messages.map((msg, idx) => (
-            <div key={idx} className={`flex gap-4 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+            <div key={idx} className={`flex gap-4 group ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
               {/* Avatar */}
               <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${msg.role === 'user'
                 ? 'bg-zinc-800 text-white'
@@ -79,17 +135,28 @@ const Chat = () => {
               </div>
 
               {/* Message Bubble */}
-              <div className="flex-1 space-y-4">
+              <div className="flex-1 space-y-2">
                 <div className={`inline-block px-5 py-3 rounded-2xl text-sm md:text-base leading-relaxed ${msg.role === 'user'
                   ? 'bg-zinc-800 text-white rounded-tr-none'
                   : 'bg-white/5 border border-zinc-800/50 text-gray-200 rounded-tl-none'
                   }`}>
-                  <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
+                  {msg.role === 'user' ? (
+                    <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
+                  ) : (
+                    <MarkdownContent content={msg.content} />
+                  )}
                 </div>
+
+                {/* Actions bar for AI messages */}
+                {msg.role === 'ai' && !msg.isSystem && (
+                  <div className="flex items-center gap-1 ml-1">
+                    <CopyButton text={msg.content} />
+                  </div>
+                )}
 
                 {/* Sources / Citations */}
                 {msg.citations && msg.citations.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-zinc-800">
+                  <div className="flex flex-wrap gap-2 mt-2 pt-3 border-t border-zinc-800">
                     {msg.citations.map((cite, i) => (
                       <span key={i} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs font-mono">
                         <BookOpen className="w-3 h-3" />
@@ -131,7 +198,7 @@ const Chat = () => {
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-white hover:bg-zinc-200 text-black rounded-sm transition-colors disabled:opacity-50"
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-white hover:bg-zinc-200 text-black rounded-lg transition-colors disabled:opacity-50"
           >
             <Send className="w-5 h-5" />
           </button>
@@ -142,3 +209,4 @@ const Chat = () => {
 };
 
 export default Chat;
+

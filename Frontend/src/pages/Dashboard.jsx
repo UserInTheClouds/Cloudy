@@ -1,83 +1,91 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { UploadCloud, FileText, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { UploadCloud, FileText, Loader2, Sparkles, AlertCircle, CheckCircle2, Copy, Check } from 'lucide-react';
+import { documentAPI } from '../services/documentService';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 const Dashboard = () => {
   const { getToken } = useAuth();
+  
   const [documents, setDocuments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingDocs, setLoadingDocs] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
   const [summarizing, setSummarizing] = useState(null);
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
+  
+  const fileInputRef = useRef(null);
 
   const fetchDocuments = async () => {
     try {
       const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/documents', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setDocuments(data.documents || []);
-      }
+      const docs = await documentAPI.fetchDocuments(token);
+      setDocuments(docs);
     } catch (err) {
       console.error(err);
+      setError("Failed to load documents");
     } finally {
-      setLoading(false);
+      setLoadingDocs(false);
     }
   };
 
   useEffect(() => {
     fetchDocuments();
-  }, []);
+  }, [getToken]);
 
-  const handleUpload = async (e) => {
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploading(true);
-    setError(null);
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData
-      });
-      if (!res.ok) throw new Error('Upload failed');
-      await fetchDocuments();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setUploading(false);
+    if (file) {
+      setUploading(true);
+      setError(null);
+      setUploadSuccess(false);
+      try {
+        const token = await getToken();
+        await documentAPI.uploadDocument(token, file);
+        await fetchDocuments();
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setUploadSuccess(true);
+        setTimeout(() => setUploadSuccess(false), 3000);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
   const handleSummarize = async (filename) => {
     setSummarizing(filename);
-    setSummary(null);
     setError(null);
+    setSummary(null);
     try {
       const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/summarize', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ filename })
-      });
-      if (!res.ok) throw new Error('Failed to summarize');
-      const data = await res.json();
-      setSummary({ filename, text: data.summary });
+      const res = await documentAPI.summarizeDocument(token, filename);
+      setSummary({ filename, content: res.summary, sources: res.sources_used });
     } catch (err) {
       setError(err.message);
     } finally {
       setSummarizing(null);
+    }
+  };
+
+  const clearSummary = () => {
+    setSummary(null);
+    setCopied(false);
+  };
+
+  const handleCopySummary = () => {
+    if (summary) {
+      navigator.clipboard.writeText(summary.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -89,11 +97,18 @@ const Dashboard = () => {
           <p className="text-zinc-400 mt-2 text-lg">Manage your indexed documents and view recent activity.</p>
         </div>
       </header>
-
+      
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl flex items-center gap-3">
           <AlertCircle className="w-5 h-5" />
           <p>{error}</p>
+        </div>
+      )}
+
+      {uploadSuccess && (
+        <div className="bg-green-500/10 border border-green-500/20 text-green-400 p-4 rounded-xl flex items-center gap-3 animate-fade-in-up">
+          <CheckCircle2 className="w-5 h-5" />
+          <p>Document uploaded and indexed successfully!</p>
         </div>
       )}
 
@@ -103,27 +118,33 @@ const Dashboard = () => {
             <UploadCloud className="w-8 h-8" />
           </div>
           <h3 className="text-xl font-bold text-white mb-2">Upload Document</h3>
-          <p className="text-gray-400 text-sm mb-8">PDF files only. Max size 50MB.</p>
-
-          <label className="glass-button w-full py-3 px-6 rounded-xl text-white font-medium cursor-pointer relative overflow-hidden group">
-            {uploading ? (
-              <span className="flex items-center justify-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" /> Uploading...
-              </span>
-            ) : (
-              <span>Select File</span>
-            )}
-            <input type="file" accept=".pdf" className="hidden" onChange={handleUpload} disabled={uploading} />
-          </label>
+          <p className="text-gray-400 mb-6 text-sm">PDF files supported (Max 10MB)</p>
+          
+          <input 
+            type="file" 
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden" 
+            accept=".pdf"
+          />
+          
+          <button 
+            onClick={handleUploadClick}
+            disabled={uploading}
+            className="w-full bg-white hover:bg-zinc-200 text-black py-3 rounded-lg font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <UploadCloud className="w-5 h-5" />}
+            {uploading ? 'Processing...' : 'Select File'}
+          </button>
         </div>
 
         <div className="lg:col-span-2 glass-panel rounded-lg p-8 flex flex-col h-[500px]">
           <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
             <FileText className="w-6 h-6 text-zinc-400" /> Existing Documents
           </h3>
-
+          
           <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3">
-            {loading ? (
+            {loadingDocs ? (
               <div className="flex-1 flex items-center justify-center">
                 <Loader2 className="w-8 h-8 text-zinc-500 animate-spin" />
               </div>
@@ -141,10 +162,11 @@ const Dashboard = () => {
                     </div>
                     <span className="text-gray-200 font-medium truncate">{doc}</span>
                   </div>
-                  <button
+                  
+                  <button 
                     onClick={() => handleSummarize(doc)}
                     disabled={summarizing === doc}
-                    className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-zinc-200 text-black rounded-sm text-sm font-bold transition-colors disabled:opacity-50"
+                    className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-zinc-200 text-black rounded-lg text-sm font-bold transition-colors disabled:opacity-50"
                   >
                     {summarizing === doc ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                     Summarize
@@ -163,12 +185,49 @@ const Dashboard = () => {
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <Sparkles className="text-zinc-400" /> Summary: {summary.filename}
               </h3>
-              <button onClick={() => setSummary(null)} className="text-zinc-400 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors">
-                ✕
-              </button>
+              <div className="flex items-center gap-2">
+                <button onClick={handleCopySummary} className="text-zinc-400 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors" title="Copy summary">
+                  {copied ? <Check className="w-5 h-5 text-green-400" /> : <Copy className="w-5 h-5" />}
+                </button>
+                <button onClick={clearSummary} className="text-zinc-400 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors">
+                  ✕
+                </button>
+              </div>
             </div>
-            <div className="p-6 overflow-y-auto text-gray-300 leading-relaxed whitespace-pre-wrap">
-              {summary.text}
+            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-[rgba(0,0,0,0.3)]">
+              <div className="text-gray-300 leading-relaxed font-sans">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
+                    h1: ({ children }) => <h1 className="text-xl font-bold text-white mb-3 mt-4 first:mt-0">{children}</h1>,
+                    h2: ({ children }) => <h2 className="text-lg font-bold text-white mb-2 mt-3 first:mt-0">{children}</h2>,
+                    h3: ({ children }) => <h3 className="text-base font-semibold text-white mb-2 mt-3 first:mt-0">{children}</h3>,
+                    strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                    ul: ({ children }) => <ul className="list-disc list-inside mb-3 space-y-1 ml-1">{children}</ul>,
+                    ol: ({ children }) => <ol className="list-decimal list-inside mb-3 space-y-1 ml-1">{children}</ol>,
+                    li: ({ children }) => <li className="text-gray-300 leading-relaxed">{children}</li>,
+                    blockquote: ({ children }) => <blockquote className="border-l-2 border-indigo-500/50 pl-4 my-3 text-zinc-400 italic">{children}</blockquote>,
+                    hr: () => <hr className="border-zinc-800 my-4" />,
+                  }}
+                >
+                  {summary.content}
+                </ReactMarkdown>
+              </div>
+              {summary.sources && summary.sources.length > 0 && (
+                <div className="mt-6 pt-4 border-t border-zinc-800">
+                  <h4 className="text-sm font-semibold text-zinc-400 mb-2 flex items-center gap-2">
+                    <FileText className="w-4 h-4" /> Sources Cited
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {summary.sources.map((src, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs font-mono">
+                        {src.source} - Pg {src.page}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -178,3 +237,4 @@ const Dashboard = () => {
 };
 
 export default Dashboard;
+

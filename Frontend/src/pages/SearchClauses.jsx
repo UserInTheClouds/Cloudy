@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { Search, Loader2, FileText, FileSearch, Database } from 'lucide-react';
+import { Search, Loader2, FileText, Database } from 'lucide-react';
+import { searchAPI } from '../services/searchService';
 
 const SearchClauses = () => {
   const { getToken } = useAuth();
@@ -21,18 +22,8 @@ const SearchClauses = () => {
 
     try {
       const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/search', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ query: query.trim() })
-      });
-
-      if (!res.ok) throw new Error('Search failed');
-      const data = await res.json();
-      setResults(data.results || []);
+      const searchResults = await searchAPI.searchClauses(token, query);
+      setResults(searchResults);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -60,7 +51,7 @@ const SearchClauses = () => {
         <button
           type="submit"
           disabled={searching || !query.trim()}
-          className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-2 bg-white hover:bg-zinc-200 text-black rounded-sm transition-colors font-bold disabled:opacity-50 flex items-center gap-2"
+          className="absolute right-2 top-1/2 -translate-y-1/2 px-6 py-2 bg-white hover:bg-zinc-200 text-black rounded-lg transition-colors font-bold disabled:opacity-50 flex items-center gap-2"
         >
           {searching ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Search'}
         </button>
@@ -104,7 +95,7 @@ const SearchClauses = () => {
                   </div>
                 </div>
                 <div className="bg-zinc-900/50 p-4 rounded-md border border-zinc-800/50">
-                  <p className="text-gray-300 leading-relaxed text-sm font-serif">"{result.clause_text}"</p>
+                  <p className="text-gray-300 leading-relaxed text-sm font-serif">"{result.text}"</p>
                 </div>
               </div>
             ))}

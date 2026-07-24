@@ -20,7 +20,7 @@ const LandingPage = () => {
             </button>
           </SignInButton>
           <SignUpButton mode="modal">
-            <button className="bg-white text-black hover:bg-zinc-200 px-6 py-2.5 rounded-sm font-semibold transition-colors">
+            <button className="bg-white text-black hover:bg-zinc-200 px-6 py-2.5 rounded-lg font-semibold transition-colors">
               Get Started
             </button>
           </SignUpButton>
@@ -46,7 +46,7 @@ const LandingPage = () => {
 
             <div className="flex items-center gap-4 w-full sm:w-auto">
               <SignUpButton mode="modal">
-                <button className="px-8 py-4 bg-white hover:bg-zinc-200 text-black rounded-sm font-bold text-lg flex items-center justify-center gap-3 transition-colors group">
+                <button className="px-8 py-4 bg-white hover:bg-zinc-200 text-black rounded-lg font-bold text-lg flex items-center justify-center gap-3 transition-colors group">
                   Start Building Free
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </button>
@@ -54,8 +54,8 @@ const LandingPage = () => {
             </div>
 
             <div className="mt-8 flex gap-6 text-sm text-zinc-500 font-medium">
-              <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-zinc-400" /> No credit card required</span>
-              <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-zinc-400" /> SOC2 Compliant</span>
+              <span className="flex items-center gap-2"></span>
+              <span className="flex items-center gap-2"></span>
             </div>
           </div>
 
@@ -70,12 +70,12 @@ const LandingPage = () => {
               </div>
 
               <div className="space-y-3">
-                <div className="h-4 w-3/4 bg-zinc-800 rounded-sm"></div>
-                <div className="h-4 w-full bg-zinc-800 rounded-sm"></div>
-                <div className="h-4 w-5/6 bg-zinc-800 rounded-sm"></div>
+                <div className="h-4 w-3/4 bg-zinc-800 rounded-lg"></div>
+                <div className="h-4 w-full bg-zinc-800 rounded-lg"></div>
+                <div className="h-4 w-5/6 bg-zinc-800 rounded-lg"></div>
               </div>
 
-              <div className="mt-6 p-4 bg-zinc-900 border border-zinc-800 rounded-sm">
+              <div className="mt-6 p-4 bg-zinc-900 border border-zinc-800 rounded-lg">
                 <div className="flex items-center gap-2 mb-3">
                   <Search className="w-4 h-4 text-white" />
                   <span className="text-sm font-semibold text-white">Extracted Clause</span>
@@ -90,7 +90,7 @@ const LandingPage = () => {
 
             <div className="absolute left-[-20px] bottom-24 p-5 bg-white border border-zinc-200 rounded-lg shadow-xl z-20">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-black text-white flex items-center justify-center rounded-sm">
+                <div className="w-12 h-12 bg-black text-white flex items-center justify-center rounded-lg">
                   <FileText className="w-6 h-6" />
                 </div>
                 <div>
@@ -117,7 +117,7 @@ const LandingPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-16">
 
             <div className="flex flex-col border-t border-zinc-800 pt-6">
-              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-sm">
+              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-lg">
                 <Search className="w-5 h-5 text-white" />
               </div>
               <h3 className="text-2xl font-bold text-white mb-3">Deterministic Search</h3>
@@ -127,7 +127,7 @@ const LandingPage = () => {
             </div>
 
             <div className="flex flex-col border-t border-zinc-800 pt-6">
-              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-sm">
+              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-lg">
                 <FileText className="w-5 h-5 text-white" />
               </div>
               <h3 className="text-2xl font-bold text-white mb-3">Contextual Generation</h3>
@@ -137,7 +137,7 @@ const LandingPage = () => {
             </div>
 
             <div className="flex flex-col border-t border-zinc-800 pt-6">
-              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-sm">
+              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-lg">
                 <Shield className="w-5 h-5 text-white" />
               </div>
               <h3 className="text-2xl font-bold text-white mb-3">Immutable Citations</h3>
@@ -147,7 +147,7 @@ const LandingPage = () => {
             </div>
 
             <div className="flex flex-col border-t border-zinc-800 pt-6">
-              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-sm">
+              <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-6 rounded-lg">
                 <Zap className="w-5 h-5 text-white" />
               </div>
               <h3 className="text-2xl font-bold text-white mb-3">Instant Summarization</h3>
@@ -165,7 +165,7 @@ const LandingPage = () => {
           <div className="flex items-center">
             <span className="font-logo text-3xl text-white pt-2">Cloudy<span className="text-zinc-500">.</span></span>
           </div>
-          <p className="text-zinc-600 text-sm font-medium tracking-wide">© 2026 CLOUDY ENTERPRISE. ALL RIGHTS RESERVED.</p>
+          <p className="text-zinc-600 text-sm font-medium tracking-wide">© 2026 TEAM DUALCORE. NO RIGHTS RESERVED :{"("}</p>
           <div className="flex gap-8 text-sm font-medium text-zinc-500">
             <a href="#" className="hover:text-white transition-colors">Privacy</a>
             <a href="#" className="hover:text-white transition-colors">Terms</a>

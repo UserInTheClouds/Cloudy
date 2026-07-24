@@ -1,27 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { PenTool, Loader2, CheckSquare, Square, FileText, Sparkles } from 'lucide-react';
+import { PenTool, Loader2, CheckSquare, Square, FileText, Sparkles, Copy, Check, Download } from 'lucide-react';
+import { documentAPI } from '../services/documentService';
+import { generateAPI } from '../services/generateService';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 const GenerateDoc = () => {
   const { getToken } = useAuth();
+  
   const [documents, setDocuments] = useState([]);
   const [selectedDocs, setSelectedDocs] = useState([]);
   const [prompt, setPrompt] = useState('');
+  
   const [generating, setGenerating] = useState(false);
   const [result, setResult] = useState('');
+  const [sources, setSources] = useState([]);
   const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const fetchDocs = async () => {
       try {
         const token = await getToken();
-        const res = await fetch('http://127.0.0.1:8000/documents', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setDocuments(data.documents || []);
-        }
+        const docs = await documentAPI.fetchDocuments(token);
+        setDocuments(docs);
       } catch (err) {
         console.error("Failed to load docs", err);
       }
@@ -41,30 +44,37 @@ const GenerateDoc = () => {
 
     setGenerating(true);
     setResult('');
+    setSources([]);
     setError(null);
 
     try {
       const token = await getToken();
-      const res = await fetch('http://127.0.0.1:8000/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          prompt: prompt,
-          reference_filenames: selectedDocs
-        })
-      });
-
-      if (!res.ok) throw new Error('Generation failed');
-      const data = await res.json();
-      setResult(data.generated_document);
+      const generated = await generateAPI.generateDocument(token, prompt, selectedDocs);
+      setResult(generated.generated_document);
+      setSources(generated.sources_used);
     } catch (err) {
       setError(err.message);
     } finally {
       setGenerating(false);
     }
+  };
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(result);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownload = () => {
+    const blob = new Blob([result], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'generated_document.md';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -119,7 +129,7 @@ const GenerateDoc = () => {
             <button
               type="submit"
               disabled={generating || !prompt.trim() || selectedDocs.length === 0}
-              className="w-full bg-white hover:bg-zinc-200 py-3 rounded-sm text-black font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+              className="w-full bg-white hover:bg-zinc-200 py-3 rounded-lg text-black font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
             >
               {generating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
               {generating ? 'Generating Draft...' : 'Generate Document'}
@@ -129,11 +139,67 @@ const GenerateDoc = () => {
         </div>
 
         <div className="lg:col-span-2 glass-panel p-6 rounded-lg flex flex-col min-h-[500px]">
-          <h3 className="text-xl font-bold text-white mb-4">Generated Draft</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-xl font-bold text-white">Generated Draft</h3>
+            {result && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleCopy}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm"
+                >
+                  {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+                  {copied ? 'Copied!' : 'Copy'}
+                </button>
+                <button
+                  onClick={handleDownload}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  Download
+                </button>
+              </div>
+            )}
+          </div>
           {result ? (
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 text-gray-200 whitespace-pre-wrap leading-relaxed">
-              {result}
-            </div>
+            <>
+              <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 text-gray-200 leading-relaxed">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
+                    h1: ({ children }) => <h1 className="text-2xl font-bold text-white mb-3 mt-5 first:mt-0">{children}</h1>,
+                    h2: ({ children }) => <h2 className="text-xl font-bold text-white mb-2 mt-4 first:mt-0">{children}</h2>,
+                    h3: ({ children }) => <h3 className="text-lg font-semibold text-white mb-2 mt-3 first:mt-0">{children}</h3>,
+                    strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                    ul: ({ children }) => <ul className="list-disc list-inside mb-3 space-y-1 ml-1">{children}</ul>,
+                    ol: ({ children }) => <ol className="list-decimal list-inside mb-3 space-y-1 ml-1">{children}</ol>,
+                    li: ({ children }) => <li className="text-gray-300 leading-relaxed">{children}</li>,
+                    blockquote: ({ children }) => <blockquote className="border-l-2 border-indigo-500/50 pl-4 my-3 text-zinc-400 italic">{children}</blockquote>,
+                    table: ({ children }) => <div className="overflow-x-auto mb-3"><table className="min-w-full border border-zinc-800 rounded-lg text-sm">{children}</table></div>,
+                    thead: ({ children }) => <thead className="bg-zinc-900">{children}</thead>,
+                    th: ({ children }) => <th className="px-3 py-2 text-left font-semibold text-zinc-300 border-b border-zinc-800">{children}</th>,
+                    td: ({ children }) => <td className="px-3 py-2 text-zinc-400 border-b border-zinc-800/50">{children}</td>,
+                    hr: () => <hr className="border-zinc-800 my-4" />,
+                  }}
+                >
+                  {result}
+                </ReactMarkdown>
+              </div>
+              {sources && sources.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-zinc-800 shrink-0">
+                  <h4 className="text-sm font-semibold text-zinc-400 mb-2 flex items-center gap-2">
+                    <FileText className="w-4 h-4" /> Sources Cited
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {sources.map((src, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs font-mono">
+                        {src.source} - Pg {src.page}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-zinc-500 space-y-4">
               <PenTool className="w-16 h-16 opacity-50" />
@@ -147,3 +213,4 @@ const GenerateDoc = () => {
 };
 
 export default GenerateDoc;
+
