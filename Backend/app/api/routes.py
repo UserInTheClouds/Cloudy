@@ -24,9 +24,11 @@ async def upload_document(file: UploadFile = File(...), user_id: str = Depends(g
         tmp_path = await save_upload_file_tmp(file)
 
         num_chunks = process_and_store_pdf(tmp_path, file.filename)
-        
+
         return {"message": f"Successfully processed {num_chunks} chunks from {file.filename}."}
-        
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -37,7 +39,7 @@ async def upload_document(file: UploadFile = File(...), user_id: str = Depends(g
 @router.post("/chat")
 async def ask_question(request: ChatRequest, user_id: str = Depends(get_current_user)):
     try:
-        return generate_chat_response(request.query)
+        return generate_chat_response(request.query, request.history)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -59,16 +61,14 @@ async def get_documents(user_id: str = Depends(get_current_user)):
 @router.post("/summarize")
 async def summarize_document(request: SummarizeRequest, user_id: str = Depends(get_current_user)):
     try:
-        summary = generate_summary(request.filename)
-        return {"summary": summary}
+        return generate_summary(request.filename)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/generate")
 async def generate_document(request: GenerateRequest, user_id: str = Depends(get_current_user)):
     try:
-        generated_doc = generate_document_from_references(request.prompt, request.reference_filenames)
-        return {"generated_document": generated_doc}
+        return generate_document_from_references(request.prompt, request.reference_filenames)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

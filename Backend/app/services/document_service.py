@@ -15,10 +15,10 @@ def _get_chunks_by_filename(filename: str) -> list:
     docs = retriever.invoke("document content overview summary")
     return docs
 
-def generate_summary(filename: str) -> str:
+def generate_summary(filename: str) -> dict:
     docs = _get_chunks_by_filename(filename)
     if not docs:
-        return "Document not found or has no content."
+        return {"summary": "Document not found or has no content.", "sources_used": []}
 
     combined_text = "\n\n".join([doc.page_content for doc in docs])
 
@@ -34,10 +34,17 @@ def generate_summary(filename: str) -> str:
 
     chain = prompt | llm
     response = chain.invoke({"text": combined_text})
-    return response.content
 
-def generate_document_from_references(prompt: str, reference_filenames: list) -> str:
+    sources_used = [
+        {"source": doc.metadata.get("source", filename), "page": doc.metadata.get("page", 0)}
+        for doc in docs
+    ]
+
+    return {"summary": response.content, "sources_used": sources_used}
+
+def generate_document_from_references(prompt: str, reference_filenames: list) -> dict:
     all_context = []
+    sources_used = []
 
     for filename in reference_filenames:
         retriever = vector_store.as_retriever(
@@ -48,7 +55,9 @@ def generate_document_from_references(prompt: str, reference_filenames: list) ->
         )
         retrieved_docs = retriever.invoke(prompt)
         for doc in retrieved_docs:
-            all_context.append(f"[Source: {doc.metadata.get('source', filename)}]\n{doc.page_content}")
+            source = doc.metadata.get("source", filename)
+            all_context.append(f"[Source: {source}]\n{doc.page_content}")
+            sources_used.append({"source": source, "page": doc.metadata.get("page", 0)})
 
     context_text = "\n\n---\n\n".join(all_context) if all_context else "No reference documents provided."
 
@@ -67,18 +76,19 @@ def generate_document_from_references(prompt: str, reference_filenames: list) ->
 
     chain = generation_prompt | llm
     response = chain.invoke({"context": context_text, "prompt": prompt})
-    return response.content
+
+    return {"generated_document": response.content, "sources_used": sources_used}
 
 def search_clauses(query: str) -> list:
-    retriever = vector_store.as_retriever(search_kwargs={"k": 6})
-    retrieved_docs = retriever.invoke(query)
+    docs_and_scores = vector_store.similarity_search_with_relevance_scores(query, k=6)
 
     results = []
-    for doc in retrieved_docs:
+    for doc, score in docs_and_scores:
         results.append({
             "source": doc.metadata.get("source", "Unknown"),
             "page": doc.metadata.get("page", 0),
-            "text": doc.page_content
+            "text": doc.page_content,
+            "relevance_score": round(max(0.0, min(1.0, score)), 4)
         })
 
     return results
