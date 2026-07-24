@@ -1,6 +1,6 @@
 import React from 'react';
 import { SignInButton, SignUpButton } from '@clerk/clerk-react';
-import { Search, Zap, FileText, Shield, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Search, Zap, FileText, Shield, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
 
 const LandingPage = () => {
   return (
@@ -56,6 +56,27 @@ const LandingPage = () => {
             <div className="mt-8 flex gap-6 text-sm text-zinc-500 font-medium">
               <span className="flex items-center gap-2"></span>
               <span className="flex items-center gap-2"></span>
+            </div>
+          </div>
+
+          <div className="w-full mt-10 md:hidden bg-[#121214] border border-zinc-800 rounded-lg p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-4 mb-2">
+              <div className="text-xs text-zinc-500 font-mono">/documents/Q3_Master_MSA.pdf</div>
+              <div className="flex gap-2">
+                <div className="w-2 h-2 rounded-full bg-zinc-700"></div>
+                <div className="w-2 h-2 rounded-full bg-zinc-700"></div>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="h-4 w-3/4 bg-zinc-800 rounded-lg"></div>
+              <div className="h-4 w-full bg-zinc-800 rounded-lg"></div>
+              <div className="h-4 w-5/6 bg-zinc-800 rounded-lg"></div>
+            </div>
+            <div className="mt-4 p-3 rounded-lg bg-zinc-900 border border-zinc-800 flex gap-3 items-start">
+              <Sparkles className="w-4 h-4 text-cyan-400 mt-1 shrink-0" />
+              <div className="text-xs text-zinc-300">
+                Found 3 liability clauses matching your query across 2 distinct documents.
+              </div>
             </div>
           </div>
 

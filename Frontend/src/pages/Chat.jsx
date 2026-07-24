@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { Send, Bot, User, BookOpen, Copy, Check } from 'lucide-react';
+import { Send, Bot, User, BookOpen, Copy, Check, Filter, ChevronUp, ChevronDown } from 'lucide-react';
 import { chatAPI } from '../services/chatService';
+import { documentAPI } from '../services/documentService';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -10,6 +11,13 @@ const INITIAL_MESSAGE = {
   content: "Hello! I'm Cloudy, your AI Document Assistant. Ask me anything about your uploaded documents!",
   isSystem: true
 };
+
+const SUGGESTED_QUESTIONS = [
+  "What are the key terms and conditions in my documents?",
+  "Summarize the payment and billing clauses.",
+  "Are there any indemnification or liability provisions?",
+  "What confidentiality obligations are outlined?",
+];
 
 const CopyButton = ({ text }) => {
   const [copied, setCopied] = useState(false);
@@ -63,10 +71,13 @@ const MarkdownContent = ({ content }) => (
 
 const Chat = () => {
   const { getToken } = useAuth();
-  
+
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [availableDocs, setAvailableDocs] = useState([]);
+  const [selectedDocs, setSelectedDocs] = useState([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -76,6 +87,25 @@ const Chat = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages, loading]);
+
+  useEffect(() => {
+    const fetchDocs = async () => {
+      try {
+        const token = await getToken();
+        const docs = await documentAPI.fetchDocuments(token);
+        setAvailableDocs(docs);
+      } catch (err) {
+        console.error("Failed to fetch documents for filter", err);
+      }
+    };
+    fetchDocs();
+  }, [getToken]);
+
+  const toggleDocSelection = (doc) => {
+    setSelectedDocs(prev =>
+      prev.includes(doc) ? prev.filter(d => d !== doc) : [...prev, doc]
+    );
+  };
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -88,7 +118,7 @@ const Chat = () => {
 
     try {
       const token = await getToken();
-      
+
       const history = messages
         .filter(m => !m.isSystem)
         .map(m => ({
@@ -96,20 +126,43 @@ const Chat = () => {
           content: m.content
         }));
 
-      const data = await chatAPI.sendMessage(token, userMessage, history);
-      
+      const aiMsgIndex = messages.length + 1;
       setMessages(prev => [...prev, {
         role: 'ai',
-        content: data.answer,
-        citations: data.sources || data.sources_used || []
+        content: '',
+        citations: []
       }]);
+
+      await chatAPI.streamMessage(
+        token,
+        userMessage,
+        history,
+        selectedDocs.length > 0 ? selectedDocs : null,
+        (tokenText) => {
+          setMessages(prev => {
+            const updated = [...prev];
+            const lastAi = updated[updated.length - 1];
+            updated[updated.length - 1] = { ...lastAi, content: lastAi.content + tokenText };
+            return updated;
+          });
+        },
+        (sources) => {
+          setMessages(prev => {
+            const updated = [...prev];
+            updated[updated.length - 1] = { ...updated[updated.length - 1], citations: sources };
+            return updated;
+          });
+        },
+        () => {
+          setLoading(false);
+        }
+      );
     } catch (err) {
       console.error(err);
       setMessages(prev => [...prev, {
         role: 'ai',
         content: "Sorry, I encountered an error while searching the documents. Please try again."
       }]);
-    } finally {
       setLoading(false);
     }
   };
@@ -126,7 +179,6 @@ const Chat = () => {
         <div className="flex-1 overflow-y-auto custom-scrollbar mb-6 pr-2 space-y-6">
           {messages.map((msg, idx) => (
             <div key={idx} className={`flex gap-4 group ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-              {/* Avatar */}
               <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${msg.role === 'user'
                 ? 'bg-zinc-800 text-white'
                 : 'bg-zinc-900 text-zinc-300 border border-zinc-800'
@@ -134,7 +186,6 @@ const Chat = () => {
                 {msg.role === 'user' ? <User className="w-5 h-5" /> : <Bot className="w-5 h-5" />}
               </div>
 
-              {/* Message Bubble */}
               <div className="flex-1 space-y-2">
                 <div className={`inline-block px-5 py-3 rounded-2xl text-sm md:text-base leading-relaxed ${msg.role === 'user'
                   ? 'bg-zinc-800 text-white rounded-tr-none'
@@ -170,6 +221,26 @@ const Chat = () => {
             </div>
           ))}
 
+          {messages.length === 1 && !loading && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl mx-auto mt-4 px-2">
+              {SUGGESTED_QUESTIONS.map((q, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setInput(q);
+                    setTimeout(() => {
+                      const form = document.querySelector('form');
+                      if (form) form.requestSubmit();
+                    }, 50);
+                  }}
+                  className="text-left p-4 rounded-xl bg-white/5 border border-zinc-800 text-zinc-300 hover:bg-white/10 hover:border-zinc-700 transition-all text-sm leading-relaxed"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+
           {loading && (
             <div className="flex gap-4 max-w-4xl mx-auto w-full p-2">
               <div className="w-10 h-10 rounded-md bg-zinc-900 text-white border border-zinc-800 flex items-center justify-center shrink-0">
@@ -185,8 +256,49 @@ const Chat = () => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input Area */}
-        <form onSubmit={handleSend} className="shrink-0 relative">
+        {/* Filter Panel */}
+        <div className="shrink-0 max-w-4xl mx-auto w-full px-2 mb-2">
+          <div className="glass-panel rounded-xl overflow-hidden">
+            <button
+              onClick={() => setFilterOpen(!filterOpen)}
+              className="w-full flex items-center justify-between px-4 py-2 text-sm text-zinc-400 hover:text-white transition-colors bg-white/5 hover:bg-white/10"
+            >
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4" />
+                <span>
+                  {selectedDocs.length === 0
+                    ? 'Search all documents'
+                    : `Searching ${selectedDocs.length} selected document${selectedDocs.length > 1 ? 's' : ''}`}
+                </span>
+              </div>
+              {filterOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+            </button>
+
+            {filterOpen && availableDocs.length > 0 && (
+              <div className="p-3 bg-zinc-900/50 border-t border-zinc-800/50 max-h-40 overflow-y-auto custom-scrollbar flex flex-wrap gap-2">
+                {availableDocs.map(doc => (
+                  <button
+                    key={doc}
+                    onClick={() => toggleDocSelection(doc)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${selectedDocs.includes(doc)
+                      ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30'
+                      : 'bg-zinc-800/50 text-zinc-400 border-zinc-700 hover:bg-zinc-800'
+                      }`}
+                  >
+                    {doc}
+                  </button>
+                ))}
+              </div>
+            )}
+            {filterOpen && availableDocs.length === 0 && (
+              <div className="p-3 bg-zinc-900/50 border-t border-zinc-800/50 text-sm text-zinc-500 text-center">
+                No documents available to filter.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <form onSubmit={handleSend} className="shrink-0 relative max-w-4xl mx-auto w-full px-2">
           <input
             type="text"
             value={input}

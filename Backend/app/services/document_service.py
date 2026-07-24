@@ -12,7 +12,17 @@ def _get_chunks_by_filename(filename: str) -> list:
             "filter": {"source": filename}
         }
     )
-    docs = retriever.invoke("document content overview summary")
+    import time
+    docs = None
+    for attempt in range(3):
+        try:
+            docs = retriever.invoke("document content overview summary")
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Error retrieving docs for {filename}: {str(e)}")
+                return []
+            time.sleep(2 ** attempt)
     return docs
 
 def generate_summary(filename: str) -> dict:
@@ -33,14 +43,29 @@ def generate_summary(filename: str) -> dict:
     )
 
     chain = prompt | llm
-    response = chain.invoke({"text": combined_text})
+    
+    import time
+    response = None
+    for attempt in range(3):
+        try:
+            response = chain.invoke({"text": combined_text})
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Model error during summary: {str(e)}")
+                return {"summary": "The AI model is currently unavailable due to high demand. Please try again later.", "sources_used": []}
+            time.sleep(2 ** attempt)
 
     sources_used = [
         {"source": doc.metadata.get("source", filename), "page": doc.metadata.get("page", 0)}
         for doc in docs
     ]
 
-    return {"summary": response.content, "sources_used": sources_used}
+    answer_text = response.content
+    if isinstance(answer_text, list):
+        answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
+
+    return {"summary": str(answer_text), "sources_used": sources_used}
 
 def generate_document_from_references(prompt: str, reference_filenames: list) -> dict:
     all_context = []
@@ -53,11 +78,23 @@ def generate_document_from_references(prompt: str, reference_filenames: list) ->
                 "filter": {"source": filename}
             }
         )
-        retrieved_docs = retriever.invoke(prompt)
-        for doc in retrieved_docs:
-            source = doc.metadata.get("source", filename)
-            all_context.append(f"[Source: {source}]\n{doc.page_content}")
-            sources_used.append({"source": source, "page": doc.metadata.get("page", 0)})
+        import time
+        retrieved_docs = None
+        for attempt in range(3):
+            try:
+                retrieved_docs = retriever.invoke(prompt)
+                break
+            except Exception as e:
+                if attempt == 2:
+                    retrieved_docs = []
+                    print(f"Failed to retrieve for {filename}: {str(e)}")
+                time.sleep(2 ** attempt)
+                
+        if retrieved_docs:
+            for doc in retrieved_docs:
+                source = doc.metadata.get("source", filename)
+                all_context.append(f"[Source: {source}]\n{doc.page_content}")
+                sources_used.append({"source": source, "page": doc.metadata.get("page", 0)})
 
     context_text = "\n\n---\n\n".join(all_context) if all_context else "No reference documents provided."
 
@@ -75,12 +112,37 @@ def generate_document_from_references(prompt: str, reference_filenames: list) ->
     )
 
     chain = generation_prompt | llm
-    response = chain.invoke({"context": context_text, "prompt": prompt})
+    
+    import time
+    response = None
+    for attempt in range(3):
+        try:
+            response = chain.invoke({"context": context_text, "prompt": prompt})
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Model error during document generation: {str(e)}")
+                return {"generated_document": "The AI model is currently unavailable due to high demand. Please try again later.", "sources_used": []}
+            time.sleep(2 ** attempt)
 
-    return {"generated_document": response.content, "sources_used": sources_used}
+    answer_text = response.content
+    if isinstance(answer_text, list):
+        answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
+
+    return {"generated_document": str(answer_text), "sources_used": sources_used}
 
 def search_clauses(query: str) -> list:
-    docs_and_scores = vector_store.similarity_search_with_relevance_scores(query, k=6)
+    import time
+    docs_and_scores = []
+    for attempt in range(3):
+        try:
+            docs_and_scores = vector_store.similarity_search_with_relevance_scores(query, k=6)
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Search clauses failed: {str(e)}")
+                return []
+            time.sleep(2 ** attempt)
 
     results = []
     for doc, score in docs_and_scores:

@@ -12,10 +12,30 @@ def _format_history(history: Optional[List[ChatMessage]]) -> str:
         lines.append(f"{speaker}: {message.content}")
     return "\n".join(lines)
 
-def generate_chat_response(query: str, history: Optional[List[ChatMessage]] = None) -> Dict[str, Any]:
+def generate_chat_response(query: str, history: Optional[List[ChatMessage]] = None, filter_filenames: Optional[List[str]] = None) -> Dict[str, Any]:
 
-    retriever = vector_store.as_retriever(search_kwargs={"k": 4})
-    retrieved_docs = retriever.invoke(query)
+    search_kwargs = {"k": 4}
+    if filter_filenames:
+        search_kwargs["filter"] = {"source": {"$in": filter_filenames}}
+    retriever = vector_store.as_retriever(search_kwargs=search_kwargs)
+    
+    import time
+    retrieved_docs = None
+    for attempt in range(3):
+        try:
+            retrieved_docs = retriever.invoke(query)
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Error retrieving documents after retries: {str(e)}")
+                return {"answer": "We encountered an issue retrieving documents. Please try again.", "sources_used": []}
+            time.sleep(2 ** attempt)
+
+    if not retrieved_docs:
+        return {
+            "answer": "No documents provided for checking or for reference. Please upload documents or adjust your search filter.",
+            "sources_used": []
+        }
 
     context_text = "\n\n".join(
         [f"[Source: {doc.metadata['source']}, Page {doc.metadata['page']}]\n{doc.page_content}"
@@ -41,9 +61,99 @@ def generate_chat_response(query: str, history: Optional[List[ChatMessage]] = No
     Answer:
     """
 
-    response = llm.invoke(prompt)
+    for attempt in range(3):
+        try:
+            response = llm.invoke(prompt)
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Model error after retries: {str(e)}")
+                return {"answer": "The AI model is currently unavailable due to high demand. Please try again later.", "sources_used": []}
+            import time
+            time.sleep(2 ** attempt)
+            
+    answer_text = response.content
+    if isinstance(answer_text, list):
+        answer_text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in answer_text)
     
     return {
-        "answer": response.content,
+        "answer": str(answer_text),
         "sources_used": [doc.metadata for doc in retrieved_docs]
     }
+
+async def stream_chat_response(query: str, history: Optional[List[ChatMessage]] = None, filter_filenames: Optional[List[str]] = None):
+    """SSE generator — yields sources, then LLM tokens, then done signal."""
+    import json
+
+    search_kwargs = {"k": 4}
+    if filter_filenames:
+        search_kwargs["filter"] = {"source": {"$in": filter_filenames}}
+    retriever = vector_store.as_retriever(search_kwargs=search_kwargs)
+    
+    import asyncio
+    retrieved_docs = None
+    for attempt in range(3):
+        try:
+            retrieved_docs = retriever.invoke(query)
+            break
+        except Exception as e:
+            if attempt == 2:
+                print(f"Error retrieving documents in stream: {str(e)}")
+                yield f"data: {json.dumps({'type': 'sources', 'data': []})}\n\n"
+                yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                return
+            await asyncio.sleep(2 ** attempt)
+
+    if not retrieved_docs:
+        yield f"data: {json.dumps({'type': 'sources', 'data': []})}\n\n"
+        yield f"data: {json.dumps({'type': 'token', 'data': 'No documents provided for checking or for reference. Please upload documents or adjust your search filter.'})}\n\n"
+        yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        return
+
+    context_text = "\n\n".join(
+        [f"[Source: {doc.metadata['source']}, Page {doc.metadata['page']}]\n{doc.page_content}"
+         for doc in retrieved_docs]
+    )
+
+    history_text = _format_history(history)
+
+    prompt = f"""
+    You are an expert corporate document assistant. Answer the user's question using ONLY the context provided below.
+    If the answer is not contained in the context, explicitly state: "I cannot find this information in the uploaded documents."
+    Always cite your sources using the metadata provided in the context blocks.
+    Use markdown formatting in your response for better readability (headers, bold, bullet points, tables where appropriate).
+    Use the conversation history to resolve follow-up questions (e.g. "tell me more about that").
+
+    Conversation History:
+    {history_text}
+
+    Context:
+    {context_text}
+
+    Question: {query}
+
+    Answer:
+    """
+
+    sources = [doc.metadata for doc in retrieved_docs]
+    yield f"data: {json.dumps({'type': 'sources', 'data': sources})}\n\n"
+
+    for attempt in range(3):
+        try:
+            async for chunk in llm.astream(prompt):
+                if chunk.content:
+                    text = chunk.content
+                    if isinstance(text, list):
+                        text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in text)
+                    if text:
+                        yield f"data: {json.dumps({'type': 'token', 'data': str(text)})}\n\n"
+            break  
+        except Exception as e:
+            if attempt == 2:
+                print(f"Model error in stream: {str(e)}")
+                yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                return
+            else:
+                await asyncio.sleep(2 ** attempt)
+
+    yield f"data: {json.dumps({'type': 'done'})}\n\n"

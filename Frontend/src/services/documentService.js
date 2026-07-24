@@ -35,5 +35,14 @@ export const documentAPI = {
     if (!res.ok) throw new Error('Failed to summarize document');
     const data = await res.json();
     return { summary: data.summary, sources_used: data.sources_used };
+  },
+
+  deleteDocument: async (token, filename) => {
+    const res = await fetch(`${API_BASE_URL}/documents/${encodeURIComponent(filename)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error('Failed to delete document');
+    return res.json();
   }
 };

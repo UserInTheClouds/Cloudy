@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { UploadCloud, FileText, Loader2, Sparkles, AlertCircle, CheckCircle2, Copy, Check } from 'lucide-react';
+import { UploadCloud, FileText, Loader2, Sparkles, AlertCircle, CheckCircle2, Copy, Check, Trash2 } from 'lucide-react';
 import { documentAPI } from '../services/documentService';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -16,6 +16,8 @@ const Dashboard = () => {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   
   const fileInputRef = useRef(null);
 
@@ -76,6 +78,22 @@ const Dashboard = () => {
     }
   };
 
+  const handleDelete = async (filename) => {
+    if (!window.confirm(`Are you sure you want to delete "${filename}"?`)) return;
+    
+    setDeleting(filename);
+    setError(null);
+    try {
+      const token = await getToken();
+      await documentAPI.deleteDocument(token, filename);
+      await fetchDocuments();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const clearSummary = () => {
     setSummary(null);
     setCopied(false);
@@ -113,19 +131,33 @@ const Dashboard = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 glass-panel rounded-lg p-8 flex flex-col items-center justify-center text-center">
+        <div
+          className={`lg:col-span-1 rounded-lg p-8 flex flex-col items-center justify-center text-center transition-all duration-200 ${
+            isDragging
+              ? 'border-2 border-dashed border-white/40 bg-white/5'
+              : 'glass-panel'
+          }`}
+          onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const file = e.dataTransfer.files[0];
+            if (file) handleFileChange({ target: { files: [file] } });
+          }}
+        >
           <div className="w-16 h-16 rounded-md bg-zinc-900 border border-zinc-800 text-white flex items-center justify-center mb-6">
             <UploadCloud className="w-8 h-8" />
           </div>
           <h3 className="text-xl font-bold text-white mb-2">Upload Document</h3>
-          <p className="text-gray-400 mb-6 text-sm">PDF files supported (Max 10MB)</p>
+          <p className="text-gray-400 mb-6 text-sm">{isDragging ? 'Drop your file here!' : 'Drag & drop or click to upload (PDF/DOCX, Max 50MB)'}</p>
           
           <input 
             type="file" 
             ref={fileInputRef}
             onChange={handleFileChange}
             className="hidden" 
-            accept=".pdf"
+            accept=".pdf,.docx"
           />
           
           <button 
@@ -145,8 +177,16 @@ const Dashboard = () => {
           
           <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3">
             {loadingDocs ? (
-              <div className="flex-1 flex items-center justify-center">
-                <Loader2 className="w-8 h-8 text-zinc-500 animate-spin" />
+              <div className="space-y-3">
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center gap-4 animate-pulse">
+                    <div className="w-10 h-10 bg-zinc-800 rounded-md" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-zinc-800 rounded w-3/4" />
+                      <div className="h-3 bg-zinc-800 rounded w-1/2" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : documents.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-gray-500">
@@ -163,14 +203,24 @@ const Dashboard = () => {
                     <span className="text-gray-200 font-medium truncate">{doc}</span>
                   </div>
                   
-                  <button 
-                    onClick={() => handleSummarize(doc)}
-                    disabled={summarizing === doc}
-                    className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-zinc-200 text-black rounded-lg text-sm font-bold transition-colors disabled:opacity-50"
-                  >
-                    {summarizing === doc ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                    Summarize
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={() => handleSummarize(doc)}
+                      disabled={summarizing === doc || deleting === doc}
+                      className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-zinc-200 text-black rounded-lg text-sm font-bold transition-colors disabled:opacity-50"
+                    >
+                      {summarizing === doc ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                      Summarize
+                    </button>
+                    <button
+                      onClick={() => handleDelete(doc)}
+                      disabled={deleting === doc || summarizing === doc}
+                      className="p-2 text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition-colors disabled:opacity-50"
+                      title="Delete document"
+                    >
+                      {deleting === doc ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}
+                    </button>
+                  </div>
                 </div>
               ))
             )}

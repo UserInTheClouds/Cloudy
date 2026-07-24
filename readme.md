@@ -4,11 +4,37 @@ A full-stack AI-powered web application that allows users to upload documents an
 
 ## Tech Stack
 
-*   **Frontend:** React (Vite), Redux Toolkit (State Management)
+*   **Frontend:** React (Vite), Redux Toolkit (State Management), TailwindCSS
 *   **Backend:** Python, FastAPI
-*   **AI/LLM:** LangChain, Google Gemini (gemini-3.5-flash, text-embedding-004)
-*   **Database:** PostgreSQL (Supabase) with pgvector
+*   **AI/LLM:** LangChain, Google Gemini API (`gemini-3.6-flash`, `gemini-embedding-2-preview`)
+*   **Database:** PostgreSQL (Supabase) with `pgvector`
 *   **Authentication:** Clerk (Frontend & Backend JWT verification)
+
+## Folder Structure
+
+```
+Creative_Hackathon/
+├── Backend/
+│   ├── app/
+│   │   ├── api/          # FastAPI Routes & Dependencies
+│   │   ├── database/     # Supabase PGVector Connection
+│   │   ├── models/       # Pydantic Schemas
+│   │   ├── services/     # Core logic (Chat, Docs, PDF parsing)
+│   │   ├── utils/        # Helper functions
+│   │   └── main.py       # FastAPI application entrypoint
+│   ├── seed_db.py        # Script to seed sample documents
+│   ├── checkmodels.py    # Script to check available Gemini models
+│   └── requirements.txt  # Python dependencies
+└── Frontend/
+    ├── src/
+    │   ├── components/   # React components (Layout, AuthSync, Sidebar)
+    │   ├── pages/        # Main pages (Dashboard, Chat, Search, Generate)
+    │   ├── services/     # API fetch services
+    │   ├── store/        # Redux store slices
+    │   ├── App.jsx       # React Router setup
+    │   └── index.css     # Global Tailwind styles
+    └── package.json      # Node dependencies
+```
 
 ## Setup Instructions
 
@@ -17,7 +43,7 @@ A full-stack AI-powered web application that allows users to upload documents an
 *   Node.js and npm
 *   Python 3.8+
 *   A Supabase project with the `pgvector` extension enabled
-*   A Google Gemini API Key
+*   A Google AI Studio / Gemini API Key
 *   A Clerk account (for Authentication keys)
 
 ### Backend Setup
@@ -41,6 +67,7 @@ A full-stack AI-powered web application that allows users to upload documents an
    DATABASE_URL=postgresql://postgres.your_project:password@aws-0-region.pooler.supabase.com:6543/postgres
    FRONTEND_URL=http://localhost:5173
    CLERK_ISSUER=https://clerk.your-domain.com
+   CLERK_SECRET_KEY=your_clerk_secret_key
    ```
 5. Start the backend server:
    ```bash
@@ -70,5 +97,14 @@ A full-stack AI-powered web application that allows users to upload documents an
 
 *Both endpoints are protected and require a valid Clerk JWT passed in the `Authorization: Bearer <token>` header.*
 
-*   `POST /upload`: Accepts a PDF file, chunks the text, and stores vectors in the database.
-*   `POST /chat`: Accepts a query string, retrieves relevant document chunks, and returns an AI-generated answer with citations.
+### Document Management
+*   `POST /upload`: Accepts a PDF or DOCX file (up to 50MB), chunks the text, and stores vectors in the database.
+*   `GET /documents`: Returns a list of distinct document filenames uploaded to the system.
+*   `DELETE /documents/{filename}`: Deletes all vector chunks associated with a specific filename.
+
+### AI & Chat Features
+*   `POST /chat`: Accepts a query string, retrieves relevant document chunks, and returns an AI-generated answer synchronously.
+*   `POST /chat/stream`: Same as `/chat` but streams the response tokens back via Server-Sent Events (SSE).
+*   `POST /summarize`: Generates a high-level overview and summary of a specific uploaded document.
+*   `POST /generate`: Drafts a new document (e.g. a contract or letter) using uploaded documents as reference context.
+*   `POST /search`: Performs a semantic vector search across all documents and returns raw clauses with relevance scores.

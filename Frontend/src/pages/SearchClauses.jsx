@@ -38,7 +38,7 @@ const SearchClauses = () => {
         <p className="text-zinc-400 mt-2 text-lg">Find specific clauses, policies, or text snippets across all documents.</p>
       </header>
 
-      <form onSubmit={handleSearch} className="relative max-w-3xl mx-auto">
+      <form onSubmit={handleSearch} className="relative w-full">
         <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-6 h-6 text-zinc-400" />
         <input
           type="text"
@@ -59,7 +59,7 @@ const SearchClauses = () => {
 
       {error && <p className="text-red-400">{error}</p>}
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 space-y-4 max-w-5xl">
+      <div className="flex-1 overflow-y-auto custom-scrollbar pr-4 space-y-4 w-full">
         {!hasSearched ? (
           <div className="flex flex-col items-center justify-center py-20 text-zinc-500 space-y-4">
             <Database className="w-16 h-16 opacity-50" />

@@ -1,12 +1,16 @@
 # pyrefly: ignore [missing-import]
-from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader
 # pyrefly: ignore [missing-import]
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from app.database.vector_store import vector_store
 
-def process_and_store_pdf(file_path: str, original_filename: str) -> int:
+def process_and_store_document(file_path: str, original_filename: str) -> int:
 
-    loader = PyPDFLoader(file_path)
+    if original_filename.lower().endswith(".docx"):
+        loader = Docx2txtLoader(file_path)
+    else:
+        loader = PyPDFLoader(file_path)
+        
     documents = loader.load()
     
     text_splitter = RecursiveCharacterTextSplitter(
