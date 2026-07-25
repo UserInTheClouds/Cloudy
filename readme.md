@@ -2,6 +2,8 @@
 
 A full-stack AI-powered web application that allows users to upload documents and interact with them using an AI chat interface. The system uses Retrieval-Augmented Generation (RAG) to provide accurate answers based on the uploaded documents.
 
+[View Demo/Resource](https://drive.google.com/file/d/1iY3POfmxyFuZUTFMDO9WWdr_71hGdQff/view?usp=sharing)
+
 ## Tech Stack
 
 *   **Frontend:** React (Vite), Redux Toolkit (State Management), TailwindCSS
