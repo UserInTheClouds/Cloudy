@@ -11,7 +11,7 @@ from langchain_postgres.vectorstores import PGVector
 
 embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-2-preview")
 
-llm = ChatGoogleGenerativeAI(model="gemini-3.6-flash", temperature=0.2)
+llm = ChatGoogleGenerativeAI(model="gemini-3.6-flash", temperature=0.2, streaming=True)
 
 vector_store = PGVector(
     embeddings=embeddings,
