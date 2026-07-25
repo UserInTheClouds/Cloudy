@@ -4,6 +4,8 @@ A full-stack AI-powered web application that allows users to upload documents an
 
 [View Demo/Resource](https://drive.google.com/file/d/1iY3POfmxyFuZUTFMDO9WWdr_71hGdQff/view?usp=sharing)
 
+Link - https://cloudy-frontend-bay.vercel.app/
+
 ## Tech Stack
 
 *   **Frontend:** React (Vite), Redux Toolkit (State Management), TailwindCSS
